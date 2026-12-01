@@ -58,6 +58,7 @@ use uv_resolver::FlatIndex;
 use uv_scripts::Pep723Script;
 use uv_settings::{
     FrozenSource, LockCheck, MalwareCheckSettings, PythonInstallMirrors, ResolverInstallerSettings,
+    allow_proxy_default,
 };
 use uv_static::is_known_standard_library_package;
 use uv_types::{BuildIsolation, HashStrategy, SourceTreeEditablePolicy};
@@ -724,7 +725,13 @@ pub async fn add(
     // Validate any indexes that were provided on the command-line to ensure
     // they point to existing non-empty directories when using path URLs.
     let mut valid_indexes = Vec::with_capacity(indexes.len());
+    let allow_proxy_default = allow_proxy_default()?;
+    let locations = &settings.resolver.index_locations;
     for index in indexes {
+        // Writing the upstream URL here could shadow the user's settings on the next lock.
+        if allow_proxy_default && locations.is_proxy_default(&index) {
+            continue;
+        }
         if let IndexUrl::Path(url) = &index.url {
             let path = url
                 .to_file_path()

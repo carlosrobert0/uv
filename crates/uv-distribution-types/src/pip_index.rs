@@ -25,6 +25,12 @@ macro_rules! impl_index {
             }
         }
 
+        impl AsRef<Index> for $name {
+            fn as_ref(&self) -> &Index {
+                &self.0
+            }
+        }
+
         impl From<$name> for Index {
             fn from(value: $name) -> Self {
                 value.0

@@ -593,6 +593,19 @@ pub struct IndexOptions {
 }
 
 impl IndexOptions {
+    /// Collect the ordinary indexes in priority order, including the legacy URL options.
+    pub(crate) fn collect_indexes(&mut self) {
+        let indexes = self.index.get_or_insert_default();
+        indexes.extend(
+            self.extra_index_url
+                .take()
+                .into_iter()
+                .flatten()
+                .map(Index::from),
+        );
+        indexes.extend(self.index_url.take().map(Index::from));
+    }
+
     /// Resolve the [`IndexOptions`] relative to the given root directory.
     pub fn relative_to(mut self, root_dir: &Path) -> Result<Self, IndexUrlError> {
         rebase_indexes(
@@ -610,23 +623,19 @@ impl IndexOptions {
 impl TryFrom<IndexOptions> for IndexLocations {
     type Error = ProxyIndexConfigError;
 
-    fn try_from(value: IndexOptions) -> Result<Self, Self::Error> {
+    fn try_from(mut value: IndexOptions) -> Result<Self, Self::Error> {
+        value.collect_indexes();
         let IndexOptions {
             index,
             proxy_index,
-            index_url,
-            extra_index_url,
+            index_url: _,
+            extra_index_url: _,
             no_index,
             find_links,
         } = value;
 
         Self::new(
-            index
-                .into_iter()
-                .flatten()
-                .chain(extra_index_url.into_iter().flatten().map(Index::from))
-                .chain(index_url.into_iter().map(Index::from))
-                .collect(),
+            index.unwrap_or_default(),
             proxy_index.into_iter().flatten().collect(),
             find_links.into_iter().flatten().map(Index::from).collect(),
             no_index.unwrap_or_default(),

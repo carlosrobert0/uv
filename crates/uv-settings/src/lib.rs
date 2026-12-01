@@ -23,7 +23,7 @@ use uv_torch::AmdGpuArchitecture;
 use uv_warnings::warn_user;
 
 pub use crate::combine::*;
-pub use crate::index_environment::IndexSettingsError;
+pub use crate::index_environment::{IndexSettingsError, PipIndexOptions, allow_proxy_default};
 pub use crate::resolved::*;
 pub use crate::settings::*;
 

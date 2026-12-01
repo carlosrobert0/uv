@@ -340,6 +340,31 @@ impl std::fmt::Debug for IndexLocations {
     }
 }
 
+/// Return the first declaration of each named index, even when lookups are disabled.
+fn declared_indexes<'a>(
+    indexes: impl Iterator<Item = &'a Index>,
+) -> impl Iterator<Item = &'a Index> {
+    let mut seen = FxHashSet::default();
+    indexes.filter(move |index| index.name.as_ref().is_none_or(|name| seen.insert(name)))
+}
+
+impl ProxyIndexUpstream {
+    /// Find the default this proxy serves, including implicit PyPI even when another default
+    /// shadows it. A matching non-default index cannot be promoted to the default.
+    pub fn default_index<'a>(&self, indexes: impl Iterator<Item = &'a Index>) -> Option<&'a Index> {
+        let mut default = None;
+        for index in declared_indexes(indexes).chain(std::iter::once(&*DEFAULT_INDEX)) {
+            if self.matches(index) {
+                if !index.default {
+                    return None;
+                }
+                default.get_or_insert(index);
+            }
+        }
+        default
+    }
+}
+
 impl IndexLocations {
     /// Determine the index URLs to use for fetching packages.
     pub fn new(
@@ -359,12 +384,15 @@ impl IndexLocations {
     }
 
     /// Return configured package indexes in declaration order, excluding proxy indexes.
-    ///
-    /// When ordinary index names repeat, the first definition wins.
     pub(crate) fn configured_indexes(&self) -> impl Iterator<Item = &Index> {
-        let mut seen = FxHashSet::default();
-        self.indexes.iter().filter(move |index| {
-            !self.no_index && index.name.as_ref().is_none_or(|name| seen.insert(name))
+        declared_indexes(self.indexes.iter()).filter(|_| !self.no_index)
+    }
+
+    /// Whether this default is a bare proxy URL that resolves to an upstream default.
+    pub fn is_proxy_default(&self, index: &Index) -> bool {
+        self.proxy_indexes.iter().any(|proxy| {
+            index.is_bare_default_at(proxy.index.url())
+                && proxy.proxy_for.default_index(self.indexes.iter()).is_some()
         })
     }
 
